@@ -1,0 +1,408 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crazy Road - Car Jump Game</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;background:#111827;color:white;
+  font-family:Arial,sans-serif;text-align:center;
+  padding:22px 12px;user-select:none;
+}
+h1{margin:4px 0 7px;font-size:34px}
+.subtitle{color:#aab7ca;margin:0 0 18px}
+.game-wrap{max-width:960px;margin:auto}
+canvas{
+  display:block;width:100%;height:auto;
+  border:3px solid #475569;border-radius:14px;
+  background:#b9e3f5;touch-action:none;
+}
+.info{
+  display:flex;justify-content:space-between;
+  gap:10px;flex-wrap:wrap;margin:12px 2px;
+  font-weight:bold;color:#e2e8f0;
+}
+.controls{
+  display:flex;justify-content:center;gap:14px;
+  margin:14px auto;flex-wrap:wrap;
+}
+button{
+  border:0;border-radius:12px;padding:14px 27px;
+  color:white;font-size:17px;font-weight:bold;
+  cursor:pointer;touch-action:none;
+  box-shadow:0 4px 0 rgba(0,0,0,.25);
+}
+button:active{transform:translateY(3px);box-shadow:none}
+#jumpBtn{background:#2563eb}
+#dashBtn{background:#ea580c}
+#restartBtn{background:#16a34a;display:none}
+.help{color:#9ca3af;font-size:13px;line-height:1.8}
+@media(max-width:600px){
+  body{padding:12px 7px}
+  h1{font-size:27px}
+  button{padding:15px 23px;font-size:16px}
+}
+</style>
+</head>
+<body>
+<h1>🏎️ CRAZY ROAD</h1>
+<p class="subtitle">Jump • Double Jump • Dash • Survive!</p>
+
+<div class="game-wrap">
+  <canvas id="game" width="960" height="540"></canvas>
+
+  <div class="info">
+    <span>🏆 Score: <span id="score">0</span></span>
+    <span>⭐ Best: <span id="best">0</span></span>
+    <span>⚡ Speed: <span id="speed">1.0</span>x</span>
+  </div>
+
+  <div class="controls">
+    <button id="jumpBtn">⬆ JUMP</button>
+    <button id="dashBtn">⚡ DASH</button>
+    <button id="restartBtn">↻ RESTART</button>
+  </div>
+
+  <p class="help">
+    COMPUTER: SPACE / W / ↑ = Jump (Double Jump) &nbsp; | &nbsp; SHIFT = Dash<br>
+    MOBILE: Tap JUMP or DASH buttons. Avoid the obstacles and beat your best score!
+  </p>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const W=960,H=540,ground=420;
+
+const scoreEl=document.getElementById("score");
+const bestEl=document.getElementById("best");
+const speedEl=document.getElementById("speed");
+const restartBtn=document.getElementById("restartBtn");
+
+let car,obstacles,score,best,speed;
+let gameOver,frame,spawnTimer,dashFrames,dashCooldown;
+let clouds=[];
+
+try{best=Number(localStorage.getItem("crazyRoadBest"))||0}
+catch(e){best=0}
+
+bestEl.textContent=best;
+
+function resetGame(){
+  car={x:155,y:ground-48,w:76,h:44,vy:0,jumps:0};
+  obstacles=[];
+  score=0;speed=6;frame=0;
+  spawnTimer=95;dashFrames=0;dashCooldown=0;
+  gameOver=false;
+  restartBtn.style.display="none";
+  scoreEl.textContent="0";
+}
+
+function jump(){
+  if(gameOver){resetGame();return}
+  if(car.jumps<2){
+    car.vy=car.jumps===0?-15.5:-13.5;
+    car.jumps++;
+  }
+}
+
+function dash(){
+  if(gameOver){resetGame();return}
+  if(dashCooldown<=0){
+    dashFrames=38;
+    dashCooldown=155;
+  }
+}
+
+window.addEventListener("keydown",e=>{
+  if(["Space","ArrowUp","ArrowDown"].includes(e.code))e.preventDefault();
+  if(e.repeat)return;
+
+  if(["Space","KeyW","ArrowUp"].includes(e.code))jump();
+  if(e.code==="ShiftLeft"||e.code==="ShiftRight")dash();
+  if(e.code==="KeyR"&&gameOver)resetGame();
+});
+
+document.getElementById("jumpBtn").addEventListener("pointerdown",e=>{
+  e.preventDefault();jump();
+});
+document.getElementById("dashBtn").addEventListener("pointerdown",e=>{
+  e.preventDefault();dash();
+});
+restartBtn.addEventListener("click",resetGame);
+
+function addObstacle(){
+  const types=["cone","rock","barrier","drone","cone","rock"];
+  const type=types[Math.floor(Math.random()*types.length)];
+  let o={type,x:W+30};
+
+  if(type==="cone"){
+    o.w=30;o.h=48;o.y=ground-o.h;
+  }else if(type==="rock"){
+    o.w=43;o.h=31;o.y=ground-o.h;
+  }else if(type==="barrier"){
+    o.w=58;o.h=55;o.y=ground-o.h;
+  }else{
+    o.w=64;o.h=34;o.y=ground-125;
+  }
+
+  obstacles.push(o);
+
+  if(Math.random()<0.16){
+    const second={type:"rock",x:W+115,w:38,h:29,y:ground-29};
+    obstacles.push(second);
+  }
+}
+
+function collide(a,b){
+  return a.x+9<b.x+b.w-7 &&
+    a.x+a.w-9>b.x+7 &&
+    a.y+7<b.y+b.h-5 &&
+    a.y+a.h-5>b.y+5;
+}
+
+function update(){
+  if(gameOver)return;
+
+  frame++;
+  speed=6+Math.min(score/230,6);
+  const currentSpeed=speed*(dashFrames>0?1.75:1);
+
+  if(dashFrames>0)dashFrames--;
+  if(dashCooldown>0)dashCooldown--;
+
+  car.vy+=0.78;
+  car.y+=car.vy;
+
+  if(car.y>=ground-car.h){
+    car.y=ground-car.h;
+    car.vy=0;
+    car.jumps=0;
+  }
+
+  spawnTimer--;
+  if(spawnTimer<=0){
+    addObstacle();
+    spawnTimer=90+Math.random()*65;
+  }
+
+  obstacles.forEach(o=>o.x-=currentSpeed);
+  obstacles=obstacles.filter(o=>o.x+o.w>-20);
+
+  score+=0.12;
+  scoreEl.textContent=Math.floor(score);
+  speedEl.textContent=(speed/6).toFixed(1);
+
+  for(const o of obstacles){
+    if(collide(car,o)&&dashFrames<=0){
+      endGame();break;
+    }
+  }
+}
+
+function endGame(){
+  gameOver=true;
+  const finalScore=Math.floor(score);
+  if(finalScore>best){
+    best=finalScore;
+    bestEl.textContent=best;
+    try{localStorage.setItem("crazyRoadBest",best)}catch(e){}
+  }
+  restartBtn.style.display="inline-block";
+}
+
+function roundedRect(x,y,w,h,r,color){
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.roundRect(x,y,w,h,r);
+  ctx.fill();
+}
+
+function drawBackground(){
+  const sky=ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,"#8bd5f5");
+  sky.addColorStop(1,"#e2f3fc");
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+
+  // Sun
+  ctx.fillStyle="#ffe58a";
+  ctx.beginPath();ctx.arc(800,90,42,0,Math.PI*2);ctx.fill();
+
+  // Distant hills
+  ctx.fillStyle="#9bc9b1";
+  ctx.beginPath();
+  ctx.moveTo(0,340);
+  for(let x=0;x<=W;x+=100){
+    ctx.quadraticCurveTo(x+50,270+Math.sin(x)*12,x+100,340);
+  }
+  ctx.lineTo(W,420);ctx.lineTo(0,420);ctx.fill();
+
+  // Clouds
+  for(let i=0;i<5;i++){
+    let x=(i*230-frame*0.35)%(W+180);
+    if(x<0)x+=W+180;
+    ctx.fillStyle="rgba(255,255,255,.8)";
+    ctx.beginPath();
+    ctx.arc(x,105+i%3*43,22,0,Math.PI*2);
+    ctx.arc(x+25,95+i%3*43,29,0,Math.PI*2);
+    ctx.arc(x+52,108+i%3*43,20,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  // Road
+  ctx.fillStyle="#343b49";
+  ctx.fillRect(0,ground,W,H-ground);
+  ctx.fillStyle="#f8fafc";
+  ctx.fillRect(0,ground,W,5);
+
+  ctx.fillStyle="#facc15";
+  for(let x=-(frame*speed%100);x<W;x+=100){
+    ctx.fillRect(x,ground+72,52,7);
+  }
+
+  ctx.fillStyle="#252c39";
+  ctx.fillRect(0,ground+125,W,H-ground-125);
+}
+
+function drawCar(){
+  const x=car.x,y=car.y;
+
+  // Dash glow
+  if(dashFrames>0){
+    ctx.fillStyle="rgba(255,190,50,.32)";
+    ctx.beginPath();ctx.ellipse(x+38,y+25,65,39,0,0,Math.PI*2);ctx.fill();
+  }
+
+  // Shadow
+  ctx.fillStyle="rgba(0,0,0,.2)";
+  ctx.beginPath();ctx.ellipse(x+38,ground+4,49,7,0,0,Math.PI*2);ctx.fill();
+
+  // Wheels
+  ctx.fillStyle="#171923";
+  ctx.beginPath();ctx.arc(x+17,y+39,12,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(x+59,y+39,12,0,Math.PI*2);ctx.fill();
+
+  ctx.fillStyle="#aeb7c4";
+  ctx.beginPath();ctx.arc(x+17,y+39,5,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(x+59,y+39,5,0,Math.PI*2);ctx.fill();
+
+  // Body
+  roundedRect(x,y+12,76,28,9,"#dc2626");
+  ctx.fillStyle="#991b1b";
+  ctx.beginPath();
+  ctx.moveTo(x+17,y+13);
+  ctx.lineTo(x+28,y-3);
+  ctx.lineTo(x+53,y-3);
+  ctx.lineTo(x+67,y+13);
+  ctx.closePath();ctx.fill();
+
+  // Windows
+  ctx.fillStyle="#bde8f8";
+  ctx.beginPath();
+  ctx.moveTo(x+29,y+1);ctx.lineTo(x+49,y+1);
+  ctx.lineTo(x+59,y+12);ctx.lineTo(x+21,y+12);
+  ctx.closePath();ctx.fill();
+
+  // Headlight
+  roundedRect(x+68,y+20,8,9,3,"#fde68a");
+}
+
+function drawObstacle(o){
+  if(o.type==="cone"){
+    ctx.fillStyle="#f97316";
+    ctx.beginPath();
+    ctx.moveTo(o.x+o.w/2,o.y);
+    ctx.lineTo(o.x+o.w,o.y+o.h);
+    ctx.lineTo(o.x,o.y+o.h);
+    ctx.closePath();ctx.fill();
+    ctx.fillStyle="white";
+    ctx.fillRect(o.x+7,o.y+30,16,6);
+    ctx.fillStyle="#7c2d12";
+    ctx.fillRect(o.x-4,o.y+o.h-4,o.w+8,7);
+  }
+  else if(o.type==="rock"){
+    ctx.fillStyle="#64748b";
+    ctx.beginPath();
+    ctx.moveTo(o.x,o.y+o.h);
+    ctx.lineTo(o.x+5,o.y+10);
+    ctx.lineTo(o.x+24,o.y);
+    ctx.lineTo(o.x+o.w-3,o.y+9);
+    ctx.lineTo(o.x+o.w,o.y+o.h);
+    ctx.closePath();ctx.fill();
+    ctx.fillStyle="#94a3b8";
+    ctx.fillRect(o.x+10,o.y+10,12,5);
+  }
+  else if(o.type==="barrier"){
+    roundedRect(o.x,o.y+8,o.w,o.h-8,5,"#dc2626");
+    ctx.fillStyle="#fff";
+    ctx.fillRect(o.x+8,o.y+19,11,7);
+    ctx.fillRect(o.x+37,o.y+19,11,7);
+    ctx.fillStyle="#64748b";
+    ctx.fillRect(o.x+8,o.y+o.h-2,8,9);
+    ctx.fillRect(o.x+o.w-16,o.y+o.h-2,8,9);
+  }
+  else{
+    // Flying drone
+    ctx.fillStyle="#334155";
+    roundedRect(o.x+13,o.y+9,38,19,8,"#475569");
+    ctx.fillStyle="#ef4444";
+    ctx.beginPath();ctx.arc(o.x+32,o.y+18,5,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#334155";ctx.lineWidth=4;
+    ctx.beginPath();
+    ctx.moveTo(o.x+7,o.y+5);ctx.lineTo(o.x+57,o.y+5);
+    ctx.stroke();
+    ctx.fillStyle="#1e293b";
+    ctx.fillRect(o.x,o.y+1,18,5);
+    ctx.fillRect(o.x+46,o.y+1,18,5);
+  }
+}
+
+function draw(){
+  drawBackground();
+  obstacles.forEach(drawObstacle);
+  drawCar();
+
+  // Dash status
+  ctx.font="bold 17px Arial";
+  ctx.fillStyle="#1e293b";
+  ctx.fillText("DASH",25,35);
+  roundedRect(25,45,145,12,6,"#64748b");
+  const ready=1-dashCooldown/155;
+  roundedRect(25,45,145*Math.max(0,Math.min(1,ready)),12,6,"#f97316");
+
+  if(dashFrames>0){
+    ctx.fillStyle="#ea580c";
+    ctx.fillText("DASH ACTIVE!",190,55);
+  }
+
+  if(gameOver){
+    ctx.fillStyle="rgba(15,23,42,.76)";
+    ctx.fillRect(0,0,W,H);
+    ctx.textAlign="center";
+    ctx.fillStyle="#fff";
+    ctx.font="bold 58px Arial";
+    ctx.fillText("GAME OVER",W/2,220);
+    ctx.font="bold 28px Arial";
+    ctx.fillStyle="#facc15";
+    ctx.fillText("Your Score: "+Math.floor(score),W/2,275);
+    ctx.font="20px Arial";
+    ctx.fillStyle="#fff";
+    ctx.fillText("Press R or click RESTART to play again",W/2,330);
+    ctx.textAlign="left";
+  }
+}
+
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetGame();
+loop();
+</script>
+</body>
+</html>
