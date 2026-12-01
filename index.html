@@ -83,7 +83,7 @@ const speedEl=document.getElementById("speed");
 const restartBtn=document.getElementById("restartBtn");
 
 let car,obstacles,score,best,speed;
-let gameOver,frame,spawnTimer,dashFrames,dashCooldown;
+let gameOver,frame,spawnDistance,dashFrames,dashCooldown;
 let clouds=[];
 
 try{best=Number(localStorage.getItem("crazyRoadBest"))||0}
@@ -91,11 +91,20 @@ catch(e){best=0}
 
 bestEl.textContent=best;
 
+// Randomise obstacle spacing by world distance, not by elapsed frames.
+// This keeps the gaps varied even as the game speed increases.
+function nextSpawnDistance(){
+  const roll=Math.random();
+  if(roll<0.22) return 260+Math.random()*140; // short gap: 260-400 px
+  if(roll<0.82) return 400+Math.random()*300; // medium gap: 400-700 px
+  return 700+Math.random()*300;               // long gap: 700-1000 px
+}
+
 function resetGame(){
   car={x:155,y:ground-48,w:76,h:44,vy:0,jumps:0};
   obstacles=[];
   score=0;speed=6;frame=0;
-  spawnTimer=95;dashFrames=0;dashCooldown=0;
+  spawnDistance=nextSpawnDistance();dashFrames=0;dashCooldown=0;
   gameOver=false;
   restartBtn.style.display="none";
   scoreEl.textContent="0";
@@ -151,9 +160,21 @@ function addObstacle(){
 
   obstacles.push(o);
 
-  if(Math.random()<0.16){
-    const second={type:"rock",x:W+115,w:38,h:29,y:ground-29};
+  // Sometimes create a small group, with a random gap inside the group.
+  if(Math.random()<0.22){
+    const gap=80+Math.random()*170;
+    const second={type:"rock",x:W+30+gap,w:38,h:29,y:ground-29};
     obstacles.push(second);
+
+    // Rarely add a third obstacle to create a more challenging sequence.
+    if(Math.random()<0.08){
+      const thirdGap=85+Math.random()*135;
+      obstacles.push({
+        type:"rock",
+        x:second.x+thirdGap,
+        w:38,h:29,y:ground-29
+      });
+    }
   }
 }
 
@@ -183,10 +204,12 @@ function update(){
     car.jumps=0;
   }
 
-  spawnTimer--;
-  if(spawnTimer<=0){
+  // Count down travelled distance, so obstacle gaps are genuinely random
+  // and do not become compressed or stretched by changing game speed.
+  spawnDistance-=currentSpeed;
+  if(spawnDistance<=0){
     addObstacle();
-    spawnTimer=90+Math.random()*65;
+    spawnDistance+=nextSpawnDistance();
   }
 
   obstacles.forEach(o=>o.x-=currentSpeed);
