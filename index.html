@@ -67,7 +67,7 @@ button:active{transform:translateY(3px);box-shadow:none}
   </div>
 
   <p class="help">
-    COMPUTER: SPACE / W / ↑ = Jump (Double Jump) &nbsp; | &nbsp; SHIFT = Dash<br>
+    COMPUTER: SPACE / W / ↑ = Jump (Double Jump) &nbsp; | &nbsp; S / ↓ = Fast Fall &nbsp; | &nbsp; SHIFT = Dash<br>
     MOBILE: Tap JUMP or DASH buttons. Avoid the obstacles and beat your best score!
   </p>
 </div>
@@ -83,7 +83,7 @@ const speedEl=document.getElementById("speed");
 const restartBtn=document.getElementById("restartBtn");
 
 let car,obstacles,score,best,speed;
-let gameOver,frame,spawnDistance,dashFrames,dashCooldown;
+let gameOver,frame,spawnDistance,dashFrames,dashCooldown,fastFall=false;
 let clouds=[];
 
 try{best=Number(localStorage.getItem("crazyRoadBest"))||0}
@@ -104,7 +104,7 @@ function resetGame(){
   car={x:155,y:ground-48,w:76,h:44,vy:0,jumps:0};
   obstacles=[];
   score=0;speed=6;frame=0;
-  spawnDistance=nextSpawnDistance();dashFrames=0;dashCooldown=0;
+  spawnDistance=nextSpawnDistance();dashFrames=0;dashCooldown=0;fastFall=false;
   gameOver=false;
   restartBtn.style.display="none";
   scoreEl.textContent="0";
@@ -128,12 +128,24 @@ function dash(){
 
 window.addEventListener("keydown",e=>{
   if(["Space","ArrowUp","ArrowDown"].includes(e.code))e.preventDefault();
-  if(e.repeat)return;
 
+  // Hold S or Down Arrow to accelerate the car's descent.
+  if(e.code==="KeyS"||e.code==="ArrowDown"){
+    fastFall=true;
+    return;
+  }
+
+  if(e.repeat)return;
   if(["Space","KeyW","ArrowUp"].includes(e.code))jump();
   if(e.code==="ShiftLeft"||e.code==="ShiftRight")dash();
   if(e.code==="KeyR"&&gameOver)resetGame();
 });
+
+window.addEventListener("keyup",e=>{
+  if(e.code==="KeyS"||e.code==="ArrowDown")fastFall=false;
+});
+
+window.addEventListener("blur",()=>{fastFall=false;});
 
 document.getElementById("jumpBtn").addEventListener("pointerdown",e=>{
   e.preventDefault();jump();
@@ -195,7 +207,10 @@ function update(){
   if(dashFrames>0)dashFrames--;
   if(dashCooldown>0)dashCooldown--;
 
-  car.vy+=0.78;
+  // Fast-fall only takes effect once the car is already descending.
+  const gravity=fastFall&&car.vy>0?1.85:0.78;
+  car.vy+=gravity;
+  if(fastFall)car.vy=Math.min(car.vy,22);
   car.y+=car.vy;
 
   if(car.y>=ground-car.h){
