@@ -189,7 +189,7 @@ function update(){
   if(gameOver)return;
 
   frame++;
-  speed=6+Math.min(score/230,6);
+  speed=6+Math.min(score/200,6); // Speed now ramps up about 15% faster.
   const currentSpeed=speed*(dashFrames>0?1.75:1);
 
   if(dashFrames>0)dashFrames--;
